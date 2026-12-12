@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ko" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>🧩 네모네모 노노그램 (Nonogram Square)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f7fb; }
+        .app-title { color: #325AAF; }
+        .board-wrap { max-width: 620px; margin: 0 auto; }
+        #board { width: 100%; height: auto; display: block; touch-action: none; user-select: none; background: #fff; border-radius: .5rem; }
+        #preview { width: 160px; height: auto; image-rendering: pixelated; border: 1px solid #dee2e6; }
+        .tool-btn { min-width: 64px; font-size: 1.15rem; }
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .cal-grid .btn { padding: .3rem 0; font-size: .85rem; }
+        .cal-head { font-size: .75rem; color: #6c757d; text-align: center; }
+        .record-list { max-height: 260px; overflow-y: auto; }
+        .stat-pill { font-size: .95rem; }
+    </style>
+</head>
+<body>
+<main class="container py-3 py-md-4">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-10 col-xl-8">
+
+            <h1 class="h3 text-center app-title fw-bold mb-1">🧩 네모네모 노노그램 <small class="text-muted fs-6">(Nonogram Square)</small></h1>
+            <p class="text-center text-muted small mb-3">숫자 힌트를 보고 칸을 칠해 그림을 완성해요 (Fill the cells using the number clues)</p>
+
+            <!-- 🎮 모드 / 크기 (Mode / Size) -->
+            <section class="card shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="btn-group w-100 mb-3" role="group" aria-label="Mode">
+                        <button type="button" class="btn btn-outline-primary mode-btn" data-mode="daily">📅 일일 도전<br><small>(Daily)</small></button>
+                        <button type="button" class="btn btn-outline-primary mode-btn" data-mode="classic">🎯 클래식<br><small>(Classic)</small></button>
+                        <button type="button" class="btn btn-outline-primary mode-btn" data-mode="expert">🧠 전문가<br><small>(Expert)</small></button>
+                    </div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-sm-6">
+                            <label for="sizeSelect" class="form-label small mb-1">📐 크기 (Size)</label>
+                            <select id="sizeSelect" class="form-select">
+                                <option value="5">입문 (Beginner) · 5 x 5</option>
+                                <option value="10">쉬움 (Easy) · 10 x 10</option>
+                                <option value="15">보통 (Normal) · 15 x 15</option>
+                                <option value="20">어려움 (Hard) · 20 x 20</option>
+                                <option value="25">전문가 (Expert) · 25 x 25</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-sm-6 d-grid">
+                            <button id="btnNew" type="button" class="btn btn-primary">🆕 새 퍼즐 (New Puzzle)</button>
+                        </div>
+                    </div>
+
+                    <!-- 📅 달력 (Calendar) -->
+                    <div id="dailyBox" class="mt-3 d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <button id="calPrev" type="button" class="btn btn-sm btn-outline-secondary">◀ 이전 (Prev)</button>
+                            <strong id="calTitle"></strong>
+                            <button id="calNext" type="button" class="btn btn-sm btn-outline-secondary">다음 (Next) ▶</button>
+                        </div>
+                        <div class="cal-grid mb-1" id="calHead"></div>
+                        <div class="cal-grid" id="calGrid"></div>
+                        <p class="small text-muted mt-2 mb-0">✅ = 완료한 날 (Cleared) · 날짜를 누르면 그날 퍼즐을 풀어요 (Tap a day to play)</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 📊 상태 (Status) -->
+            <section class="d-flex flex-wrap justify-content-center gap-2 mb-2">
+                <span class="badge rounded-pill text-bg-primary stat-pill" id="infoMode"></span>
+                <span class="badge rounded-pill text-bg-light border stat-pill" id="infoMistakes"></span>
+                <span class="badge rounded-pill text-bg-light border stat-pill" id="infoTimer">⏱️ 00:00</span>
+            </section>
+
+            <!-- 🧩 보드 (Board) -->
+            <section class="card shadow-sm mb-3">
+                <div class="card-body p-2 p-sm-3">
+                    <div class="board-wrap">
+                        <canvas id="board" width="400" height="400" aria-label="Nonogram board"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 🛠️ 도구 (Tools) -->
+            <section class="d-flex flex-wrap justify-content-center gap-2 mb-2">
+                <button id="btnUndo" type="button" class="btn btn-outline-secondary tool-btn" title="실행 취소 (Undo)">↩️<br><small class="fs-6">취소 (Undo)</small></button>
+                <button id="btnRedo" type="button" class="btn btn-outline-secondary tool-btn" title="다시 실행 (Redo)">↪️<br><small class="fs-6">다시 (Redo)</small></button>
+                <button id="btnPen" type="button" class="btn btn-primary tool-btn" title="칠하기 (Pen)">✏️<br><small class="fs-6">칠하기 (Pen)</small></button>
+                <button id="btnCross" type="button" class="btn btn-outline-primary tool-btn" title="X 표시 (Cross)">❌<br><small class="fs-6">X 표시 (Cross)</small></button>
+                <button id="btnHint" type="button" class="btn btn-outline-warning tool-btn" title="힌트 (Hint)">💡<br><small class="fs-6">힌트 (Hint) <span id="hintCount" class="badge text-bg-warning">3</span></small></button>
+            </section>
+            <p id="status" class="text-center text-success small mb-3" aria-live="polite"></p>
+
+            <div class="accordion mb-3" id="extraBox">
+                <!-- ⚙️ 설정 (Settings) -->
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#setBody">⚙️ 설정 (Settings)</button>
+                    </h2>
+                    <div id="setBody" class="accordion-collapse collapse" data-bs-parent="#extraBox">
+                        <div class="accordion-body">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input setting" type="checkbox" id="feedback" data-key="feedback">
+                                <label class="form-check-label" for="feedback">🔎 실수 자동 확인 (Check mistakes)</label>
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input setting" type="checkbox" id="autoCross" data-key="autoCross">
+                                <label class="form-check-label" for="autoCross">❎ 자동 X 채우기 (Auto cross)</label>
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input setting" type="checkbox" id="markClues" data-key="markClues">
+                                <label class="form-check-label" for="markClues">✔️ 완료된 숫자 흐리게 (Gray out done clues)</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input setting" type="checkbox" id="crosshair" data-key="crosshair">
+                                <label class="form-check-label" for="crosshair">🎯 선택한 줄 강조 (Highlight line)</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 📒 기록 (Records) -->
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#recBody">📒 내 기록 (My Records)</button>
+                    </h2>
+                    <div id="recBody" class="accordion-collapse collapse" data-bs-parent="#extraBox">
+                        <div class="accordion-body">
+                            <p class="mb-2">🏁 총 완료 (Cleared): <strong id="statTotal">0</strong> · ☀️ 오늘 (Today): <strong id="statToday">0</strong></p>
+                            <ul class="list-group record-list mb-3" id="recordList"></ul>
+                            <div class="d-grid gap-2 d-sm-flex justify-content-sm-end">
+                                <button id="btnTxt" type="button" class="btn btn-primary">📄 TXT 저장 (Save TXT)</button>
+                                <button id="btnClear" type="button" class="btn btn-outline-danger">🧽 기록 모두 지우기 (Clear All)</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ❓ 하는 법 (How to Play) -->
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#helpBody">❓ 하는 법 (How to Play)</button>
+                    </h2>
+                    <div id="helpBody" class="accordion-collapse collapse" data-bs-parent="#extraBox">
+                        <div class="accordion-body small">
+                            <ul class="mb-0">
+                                <li>숫자는 그 줄에서 <b>이어서 칠할 칸의 수</b>예요. "3 1"은 3칸, 한 칸 이상 띄고, 1칸이에요. (Numbers are runs of filled cells, in order.)</li>
+                                <li>✏️ 칠하기로 칸을 칠하고, ❌로 빈칸이라고 표시해요. 끌어서 한 줄을 한 번에 칠할 수 있어요. (Tap or drag.)</li>
+                                <li>컴퓨터에서는 오른쪽 클릭으로 X를 표시해요. (Right-click = cross.)</li>
+                                <li>틀린 칸을 칠하면 실수가 늘어요. 실수 4번이면 게임 오버예요. (4 mistakes = game over.)</li>
+                                <li>🧠 전문가 모드는 일부 숫자가 <b>?</b>로 숨겨져 있어요. (Some clues are hidden.)</li>
+                                <li>⌨️ Ctrl+Z 취소, Ctrl+Y 다시 실행 (Keyboard shortcuts)</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</main>
+
+<!-- 🎉 완료 창 (Clear modal) -->
+<div class="modal fade" id="clearModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-center">
+            <div class="modal-body py-4">
+                <h2 class="h4 mb-3">🎉 완성! (Stage Clear!)</h2>
+                <canvas id="preview" width="100" height="100" class="mb-3"></canvas>
+                <p id="clearInfo" class="mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">🏠 닫기 (Close)</button>
+                <button type="button" class="btn btn-primary" id="btnNext">▶️ 다음 게임 (Next)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 💥 게임 오버 창 (Game over modal) -->
+<div class="modal fade" id="overModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-center">
+            <div class="modal-body py-4">
+                <h2 class="h4 mb-2">💥 게임 오버 (Game Over)</h2>
+                <p class="mb-0">실수가 너무 많아요 (Too many mistakes) 4/4</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-primary" id="btnRetry">🔁 다시 시도 (Retry)</button>
+                <button type="button" class="btn btn-outline-secondary" id="btnOverNew">🆕 새 퍼즐 (New)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // 🗄️ 사물함 이름 (Storage key)
+    const KEY = 'nonogram-square-data';
+    const MAX_MISTAKES = 4;
+    const MAX_HINTS = 3;
+    const EMPTY = 0, FILL = 1, CROSS = 2, ERR = 3;
+    const U = 40; // 캔버스 한 칸 크기 (Cell size in canvas pixels)
+    const MODE_NAME = { daily: '📅 일일 도전 (Daily)', classic: '🎯 클래식 (Classic)', expert: '🧠 전문가 (Expert)' };
+    const WEEK = ['일 Sun', '월 Mon', '화 Tue', '수 Wed', '목 Thu', '금 Fri', '토 Sat'];
+
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const clearModal = new bootstrap.Modal(document.getElementById('clearModal'));
+    const overModal = new bootstrap.Modal(document.getElementById('overModal'));
+
+    let data = {
+        settings: { feedback: true, autoCross: true, markClues: true, crosshair: true },
+        prefs: { mode: 'classic', size: 10 },
+        records: [],
+        dailyDone: {},
+        game: null
+    };
+    let P = null;            // 지금 퍼즐 (Current puzzle)
+    let tool = FILL;         // 지금 도구 (Current tool)
+    let undoStack = [], redoStack = [];
+    let stroke = null, hover = null;
+    let calDate = new Date();
+
+    // 📥 사물함에서 꺼내기 (Load)
+    function loadData() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(KEY));
+            if (saved) {
+                data.settings = Object.assign(data.settings, saved.settings || {});
+                data.prefs = Object.assign(data.prefs, saved.prefs || {});
+                data.records = saved.records || [];
+                data.dailyDone = saved.dailyDone || {};
+                data.game = saved.game || null;
+            }
+        } catch (e) {
+            statusEl.textContent = '⚠️ 저장 공간을 쓸 수 없어요 (Storage not available)';
+        }
+    }
+
+    // 💾 사물함에 넣기 (Save)
+    function saveData(show) {
+        try {
+            localStorage.setItem(KEY, JSON.stringify(data));
+            if (show) statusEl.textContent = '✅ 자동 저장됨 (Auto saved)';
+        } catch (e) {
+            statusEl.textContent = '⚠️ 저장하지 못했어요 (Could not save)';
+        }
+    }
+
+    // 🎲 같은 씨앗이면 같은 퍼즐 (Seeded random)
+    function rng(seed) {
+        let a = seed >>> 0;
+        return function () {
+            a = (a + 0x6D2B79F5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function lineClue(arr) {
+        const out = [];
+        let run = 0;
+        arr.forEach(function (v) {
+            if (v) run++;
+            else if (run) { out.push(run); run = 0; }
+        });
+        if (run) out.push(run);
+        return out.length ? out : [0];
+    }
+
+    function getLine(src, n, type, idx) {
+        const a = [];
+        for (let k = 0; k < n; k++) a.push(type === 'r' ? src[idx * n + k] : src[k * n + idx]);
+        return a;
+    }
+
+    // 🧩 퍼즐 만들기 (Make puzzle)
+    function makePuzzle(size, seed, mode) {
+        const r = rng(seed);
+        const n = size;
+        let sol;
+        do {
+            const raw = [];
+            for (let i = 0; i < n * n; i++) raw.push(r() < 0.56 ? 1 : 0);
+            sol = raw.map(function (v, i) {
+                const y = Math.floor(i / n), x = i % n;
+                let c = 0;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    const yy = y + dy, xx = x + dx;
+                    if (yy >= 0 && yy < n && xx >= 0 && xx < n) c += raw[yy * n + xx];
+                    else c += 0.5;
+                }
+                return c >= 5 ? 1 : 0;
+            });
+        } while (sol.filter(Boolean).length < n);
+        const rows = [], cols = [], hideR = [], hideC = [];
+        for (let k = 0; k < n; k++) {
+            rows.push(lineClue(getLine(sol, n, 'r', k)));
+            cols.push(lineClue(getLine(sol, n, 'c', k)));
+            hideR.push(mode === 'expert' && r() < 0.3);
+            hideC.push(mode === 'expert' && r() < 0.3);
+        }
+        return { n: n, sol: sol, rows: rows, cols: cols, hideR: hideR, hideC: hideC };
+    }
+
+    function dateKey(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function hasProgress() {
+        const g = data.game;
+        return g && !g.done && !g.over && g.grid.some(function (v) { return v === FILL || v === CROSS; });
+    }
+
+    // 🆕 새 게임 (New game)
+    function newGame(mode, size, seed, day) {
+        if (mode === 'daily') {
+            day = day || dateKey(new Date());
+            size = 10;
+            seed = parseInt(day.replace(/-/g, ''), 10) * 31 + 7;
+        }
+        seed = seed || Math.floor(Math.random() * 1e9);
+        data.game = { mode: mode, size: size, seed: seed, day: day || null, grid: new Array(size * size).fill(EMPTY), mistakes: 0, hints: MAX_HINTS, time: 0, done: false, over: false };
+        startGame();
+        saveData(false);
+        statusEl.textContent = '🧩 새 퍼즐 시작! (New puzzle started)';
+    }
+
+    function startGame() {
+        const g = data.game;
+        P = makePuzzle(g.size, g.seed, g.mode);
+        undoStack = []; redoStack = [];
+        stroke = null; hover = null;
+        const rc = Math.max.apply(null, P.rows.map(function (a) { return a.length; }));
+        const cc = Math.max.apply(null, P.cols.map(function (a) { return a.length; }));
+        P.ox = rc * U; P.oy = cc * U;
+        canvas.width = P.ox + P.n * U + 2;
+        canvas.height = P.oy + P.n * U + 2;
+        refreshUI();
+        draw();
+    }
+
+    // ✔️ 줄 완성 확인 (Line done?)
+    function lineDone(type, idx) {
+        const g = data.game, n = P.n;
+        const user = getLine(g.grid, n, type, idx);
+        if (data.settings.feedback) {
+            const sol = getLine(P.sol, n, type, idx);
+            return sol.every(function (v, k) { return !v || user[k] === FILL; });
+        }
+        const want = type === 'r' ? P.rows[idx] : P.cols[idx];
+        return lineClue(user.map(function (v) { return v === FILL ? 1 : 0; })).join(',') === want.join(',');
+    }
+
+    // 🎨 그리기 (Draw)
+    function draw() {
+        const n = P.n, ox = P.ox, oy = P.oy, g = data.game;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#e7f1ff';
+        ctx.fillRect(0, oy, ox, n * U);
+        ctx.fillRect(ox, 0, n * U, oy);
+        ctx.fillStyle = '#cfe2ff';
+        ctx.fillRect(0, 0, ox, oy);
+
+        if (hover && data.settings.crosshair) {
+            ctx.fillStyle = 'rgba(255, 193, 7, 0.25)';
+            ctx.fillRect(0, oy + hover.r * U, ox + n * U, U);
+            ctx.fillRect(ox + hover.c * U, 0, U, oy + n * U);
+        }
+
+        for (let i = 0; i < n * n; i++) {
+            const x = ox + (i % n) * U, y = oy + Math.floor(i / n) * U, v = g.grid[i];
+            if (v === FILL) {
+                ctx.fillStyle = '#1e3a8a';
+                ctx.fillRect(x + 2, y + 2, U - 3, U - 3);
+            } else if (v === CROSS || v === ERR) {
+                ctx.strokeStyle = v === ERR ? '#dc3545' : '#8a96a3';
+                ctx.lineWidth = v === ERR ? 4 : 3;
+                ctx.beginPath();
+                ctx.moveTo(x + U * 0.28, y + U * 0.28); ctx.lineTo(x + U * 0.72, y + U * 0.72);
+                ctx.moveTo(x + U * 0.72, y + U * 0.28); ctx.lineTo(x + U * 0.28, y + U * 0.72);
+                ctx.stroke();
+            }
+        }
+
+        for (let k = 0; k <= n; k++) {
+            const thick = k % 5 === 0 || k === n;
+            ctx.strokeStyle = thick ? '#325AAF' : '#c3cbd6';
+            ctx.lineWidth = thick ? 2 : 1;
+            ctx.beginPath();
+            ctx.moveTo(ox + k * U + 1, thick ? 0 : oy); ctx.lineTo(ox + k * U + 1, oy + n * U + 1);
+            ctx.moveTo(thick ? 0 : ox, oy + k * U + 1); ctx.lineTo(ox + n * U + 1, oy + k * U + 1);
+            ctx.stroke();
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let k = 0; k < n; k++) {
+            drawClues(P.rows[k], P.hideR[k], lineDone('r', k), function (j, len) { return [ox - (len - j - 0.5) * U, oy + (k + 0.5) * U]; });
+            drawClues(P.cols[k], P.hideC[k], lineDone('c', k), function (j, len) { return [ox + (k + 0.5) * U, oy - (len - j - 0.5) * U]; });
+        }
+    }
+
+    function drawClues(list, hidden, done, pos) {
+        const items = hidden ? ['?'] : list;
+        items.forEach(function (num, j) {
+            const p = pos(j, items.length);
+            ctx.font = 'bold ' + (String(num).length > 1 ? U * 0.42 : U * 0.5) + 'px system-ui, sans-serif';
+            ctx.fillStyle = done && data.settings.markClues ? '#b5bec9' : (hidden ? '#6f42c1' : '#1d2b4f');
+            ctx.fillText(String(num), p[0], p[1]);
+        });
+    }
+
+    // 👆 칸 찾기 (Find cell from pointer)
+    function cellAt(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (canvas.width / rect.width) - P.ox;
+        const y = (e.clientY - rect.top) * (canvas.height / rect.height) - P.oy;
+        const c = Math.floor(x / U), r = Math.floor(y / U);
+        if (r < 0 || c < 0 || r >= P.n || c >= P.n) return null;
+        return { r: r, c: c };
+    }
+
+    function applyCell(r, c) {
+        const g = data.game, i = r * P.n + c;
+        if (stroke.seen.has(i)) return;
+        stroke.seen.add(i);
+        const cur = g.grid[i];
+        if (cur === ERR) return;
+        let next;
+        if (stroke.target === EMPTY) { if (cur !== stroke.tool) return; next = EMPTY; }
+        else { if (cur !== EMPTY) return; next = stroke.target; }
+        if (next === FILL && data.settings.feedback && !P.sol[i]) {
+            g.grid[i] = ERR;
+            g.mistakes++;
+            statusEl.textContent = '❗ 틀렸어요 (Wrong cell)';
+            if (navigator.vibrate) navigator.vibrate(60);
+            return;
+        }
+        g.grid[i] = next;
+        stroke.changes.push({ i: i, from: cur, to: next });
+    }
+
+    function onDown(e) {
+        const g = data.game;
+        if (!g || g.done || g.over) return;
+        const cell = cellAt(e);
+        if (!cell) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        const t = e.button === 2 ? CROSS : tool;
+        const cur = g.grid[cell.r * P.n + cell.c];
+        if (cur === ERR) return;
+        stroke = { tool: t, target: cur === t ? EMPTY : t, sr: cell.r, sc: cell.c, dir: null, seen: new Set(), changes: [] };
+        hover = cell;
+        applyCell(cell.r, cell.c);
+        afterMove();
+    }
+
+    function onMove(e) {
+        const cell = cellAt(e);
+        if (!stroke) { hover = cell; if (P) draw(); return; }
+        if (!cell) return;
+        if (!stroke.dir && (cell.r !== stroke.sr || cell.c !== stroke.sc)) {
+            stroke.dir = Math.abs(cell.r - stroke.sr) > Math.abs(cell.c - stroke.sc) ? 'v' : 'h';
+        }
+        let r = cell.r, c = cell.c;
+        if (stroke.dir === 'h') r = stroke.sr;
+        if (stroke.dir === 'v') c = stroke.sc;
+        hover = { r: r, c: c };
+        const steps = Math.max(Math.abs(r - stroke.sr), Math.abs(c - stroke.sc));
+        for (let s = 0; s <= steps; s++) {
+            const rr = stroke.sr + Math.sign(r - stroke.sr) * s;
+            const cc = stroke.sc + Math.sign(c - stroke.sc) * s;
+            applyCell(rr, cc);
+        }
+        afterMove();
+    }
+
+    function afterMove() {
+        refreshStatus();
+        draw();
+        if (data.game.mistakes >= MAX_MISTAKES && data.settings.feedback) finishStroke();
+    }
+
+    function finishStroke() {
+        if (!stroke) return;
+        const s = stroke;
+        stroke = null;
+        autoCross(s.changes);
+        if (s.changes.length) { undoStack.push(s.changes); redoStack = []; }
+        const g = data.game;
+        if (data.settings.feedback && g.mistakes >= MAX_MISTAKES) {
+            g.over = true;
+            overModal.show();
+        } else {
+            checkWin();
+        }
+        saveData(true);
+        refreshUI();
+        draw();
+    }
+
+    // ❎ 다 맞힌 줄은 남은 칸에 X (Auto cross)
+    function autoCross(changes) {
+        if (!data.settings.autoCross) return;
+        const g = data.game, n = P.n;
+        for (let k = 0; k < n; k++) {
+            ['r', 'c'].forEach(function (type) {
+                if (!lineDone(type, k)) return;
+                for (let m = 0; m < n; m++) {
+                    const i = type === 'r' ? k * n + m : m * n + k;
+                    if (g.grid[i] === EMPTY) { g.grid[i] = CROSS; changes.push({ i: i, from: EMPTY, to: CROSS }); }
+                }
+            });
+        }
+    }
+
+    // 🏁 완성 확인 (Check win)
+    function checkWin() {
+        const g = data.game;
+        let win = true;
+        for (let k = 0; k < P.n && win; k++) if (!lineDone('r', k) || !lineDone('c', k)) win = false;
+        if (!win) return;
+        g.done = true;
+        g.grid = g.grid.map(function (v) { return v === FILL ? FILL : (v === ERR ? ERR : CROSS); });
+        const now = new Date();
+        data.records.push({ at: dateKey(now) + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), mode: g.mode, size: g.size, time: g.time, mistakes: g.mistakes, day: g.day });
+        if (g.mode === 'daily') data.dailyDone[g.day] = true;
+        drawPreview();
+        document.getElementById('clearInfo').textContent = '⏱️ ' + fmt(g.time) + ' · ❤️ 실수 (Mistakes) ' + g.mistakes + ' · 📐 ' + g.size + ' x ' + g.size;
+        setTimeout(function () { clearModal.show(); }, 250);
+        statusEl.textContent = '🎉 완성했어요! (Cleared!)';
+    }
+
+    function drawPreview() {
+        const pv = document.getElementById('preview'), c2 = pv.getContext('2d'), n = P.n, s = 8;
+        pv.width = n * s; pv.height = n * s;
+        c2.fillStyle = '#ffffff'; c2.fillRect(0, 0, pv.width, pv.height);
+        c2.fillStyle = '#1e3a8a';
+        P.sol.forEach(function (v, i) { if (v) c2.fillRect((i % n) * s, Math.floor(i / n) * s, s, s); });
+    }
+
+    function undo() {
+        const g = data.game;
+        if (!g || g.done || g.over || !undoStack.length) return;
+        const ch = undoStack.pop();
+        for (let k = ch.length - 1; k >= 0; k--) g.grid[ch[k].i] = ch[k].from;
+        redoStack.push(ch);
+        saveData(true); refreshUI(); draw();
+    }
+
+    function redo() {
+        const g = data.game;
+        if (!g || g.done || g.over || !redoStack.length) return;
+        const ch = redoStack.pop();
+        ch.forEach(function (c) { g.grid[c.i] = c.to; });
+        undoStack.push(ch);
+        saveData(true); refreshUI(); draw();
+    }
+
+    // 💡 힌트: 한 칸 알려주기 (Reveal one cell)
+    function useHint() {
+        const g = data.game;
+        if (!g || g.done || g.over) return;
+        if (g.hints <= 0) { statusEl.textContent = '💡 힌트를 다 썼어요 (No hints left)'; return; }
+        const fills = [], blanks = [];
+        P.sol.forEach(function (v, i) {
+            if (v && g.grid[i] !== FILL) fills.push(i);
+            if (!v && g.grid[i] === EMPTY) blanks.push(i);
+        });
+        const pool = fills.length ? fills : blanks;
+        if (!pool.length) return;
+        const i = pool[Math.floor(Math.random() * pool.length)];
+        g.grid[i] = P.sol[i] ? FILL : CROSS;
+        g.hints--;
+        hover = { r: Math.floor(i / P.n), c: i % P.n };
+        const changes = [];
+        autoCross(changes);
+        undoStack = []; redoStack = [];
+        checkWin();
+        saveData(true); refreshUI(); draw();
+        statusEl.textContent = '💡 한 칸을 알려줬어요 (Hint used)';
+    }
+
+    function fmt(sec) {
+        return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+    }
+
+    function refreshStatus() {
+        const g = data.game;
+        document.getElementById('infoMode').textContent = MODE_NAME[g.mode] + ' · ' + g.size + ' x ' + g.size + (g.day ? ' · ' + g.day : '');
+        document.getElementById('infoMistakes').textContent = data.settings.feedback ? '❤️ 실수 (Mistakes) ' + g.mistakes + '/' + MAX_MISTAKES : '❤️ 실수 확인 꺼짐 (Check off)';
+        document.getElementById('infoTimer').textContent = '⏱️ ' + fmt(g.time);
+        document.getElementById('hintCount').textContent = g.hints;
+    }
+
+    function refreshUI() {
+        const g = data.game;
+        refreshStatus();
+        document.querySelectorAll('.mode-btn').forEach(function (b) {
+            const on = b.dataset.mode === g.mode;
+            b.classList.toggle('btn-primary', on);
+            b.classList.toggle('btn-outline-primary', !on);
+        });
+        const sel = document.getElementById('sizeSelect');
+        sel.value = String(g.size);
+        sel.disabled = g.mode === 'daily';
+        document.getElementById('dailyBox').classList.toggle('d-none', g.mode !== 'daily');
+        document.getElementById('btnUndo').disabled = !undoStack.length;
+        document.getElementById('btnRedo').disabled = !redoStack.length;
+        document.getElementById('btnHint').disabled = g.hints <= 0 || g.done || g.over;
+        ['btnPen', 'btnCross'].forEach(function (id) {
+            const on = (id === 'btnPen') === (tool === FILL);
+            const b = document.getElementById(id);
+            b.classList.toggle('btn-primary', on);
+            b.classList.toggle('btn-outline-primary', !on);
+        });
+        document.querySelectorAll('.setting').forEach(function (el) { el.checked = !!data.settings[el.dataset.key]; });
+        renderCalendar();
+        renderRecords();
+    }
+
+    // 📅 달력 (Calendar)
+    function renderCalendar() {
+        const head = document.getElementById('calHead');
+        if (!head.children.length) WEEK.forEach(function (w) { const d = document.createElement('div'); d.className = 'cal-head'; d.textContent = w; head.appendChild(d); });
+        const y = calDate.getFullYear(), m = calDate.getMonth();
+        document.getElementById('calTitle').textContent = '📅 ' + y + '년 ' + (m + 1) + '월 (' + y + '.' + String(m + 1).padStart(2, '0') + ')';
+        const grid = document.getElementById('calGrid');
+        grid.innerHTML = '';
+        const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
+        const today = dateKey(new Date());
+        for (let k = 0; k < first; k++) grid.appendChild(document.createElement('div'));
+        for (let d = 1; d <= last; d++) {
+            const key = dateKey(new Date(y, m, d));
+            const b = document.createElement('button');
+            b.type = 'button';
+            const isNow = data.game && data.game.mode === 'daily' && data.game.day === key;
+            b.className = 'btn ' + (isNow ? 'btn-primary' : (key === today ? 'btn-outline-primary' : 'btn-light border'));
+            b.textContent = data.dailyDone[key] ? '✅' : String(d);
+            b.disabled = key > today;
+            b.addEventListener('click', function () {
+                if (hasProgress() && !confirm('현재 진행 상황이 사라져요. 계속할까요? (Progress will be lost. Continue?)')) return;
+                newGame('daily', 10, null, key);
+            });
+            grid.appendChild(b);
+        }
+        const nowM = new Date();
+        document.getElementById('calNext').disabled = y > nowM.getFullYear() || (y === nowM.getFullYear() && m >= nowM.getMonth());
+    }
+
+    // 📒 기록 (Records)
+    function renderRecords() {
+        const today = dateKey(new Date());
+        document.getElementById('statTotal').textContent = data.records.length;
+        document.getElementById('statToday').textContent = data.records.filter(function (r) { return r.at.slice(0, 10) === today; }).length;
+        const list = document.getElementById('recordList');
+        list.innerHTML = '';
+        if (!data.records.length) {
+            const li = document.createElement('li');
+            li.className = 'list-group-item text-muted small';
+            li.textContent = '아직 기록이 없어요 (No records yet)';
+            list.appendChild(li);
+            return;
+        }
+        data.records.slice().reverse().forEach(function (r) {
+            const li = document.createElement('li');
+            li.className = 'list-group-item small';
+            li.textContent = '🗓️ ' + r.at + ' · ' + MODE_NAME[r.mode] + ' · ' + r.size + 'x' + r.size + ' · ⏱️ ' + fmt(r.time) + ' · ❤️ ' + r.mistakes;
+            list.appendChild(li);
+        });
+    }
+
+    // 📄 TXT 파일로 내려받기 (Download TXT)
+    function downloadTxt() {
+        const today = dateKey(new Date());
+        const g = data.game;
+        const lines = ['🧩 네모네모 노노그램 기록 (Nonogram Square Records)', '저장한 날 (Saved): ' + today, ''];
+        lines.push('🏁 총 완료 (Cleared): ' + data.records.length);
+        lines.push('');
+        if (g && P) {
+            lines.push('▶ 지금 퍼즐 (Current Puzzle): ' + MODE_NAME[g.mode] + ' · ' + g.size + 'x' + g.size + ' · ⏱️ ' + fmt(g.time) + ' · ❤️ ' + g.mistakes);
+            lines.push('  (■ = 칠함 Filled, X = 빈칸 Cross, · = 아직 Empty)');
+            for (let r = 0; r < P.n; r++) {
+                lines.push('  ' + getLine(g.grid, P.n, 'r', r).map(function (v) { return v === FILL ? '■' : (v === EMPTY ? '·' : 'X'); }).join(' '));
+            }
+            lines.push('');
+        }
+        lines.push('📒 완료 기록 (Clear History)');
+        if (!data.records.length) lines.push('  없음 (None)');
+        data.records.forEach(function (r, k) {
+            lines.push('  ' + (k + 1) + '. ' + r.at + ' | ' + MODE_NAME[r.mode] + ' | ' + r.size + 'x' + r.size + ' | ' + fmt(r.time) + ' | 실수 ' + r.mistakes);
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'nonogram-square-' + today + '.txt';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(link.href);
+        statusEl.textContent = '📄 TXT 파일을 저장했어요 (TXT saved)';
+    }
+
+    // 🧽 모두 지우기 (Clear)
+    function clearData() {
+        if (!confirm('기록을 모두 지울까요? (Clear all records?)')) return;
+        data.records = [];
+        data.dailyDone = {};
+        saveData(false);
+        refreshUI();
+        statusEl.textContent = '🧽 모두 지웠어요 (Cleared)';
+    }
+
+    // 🔗 버튼 연결 (Wire up events)
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', finishStroke);
+    canvas.addEventListener('pointercancel', finishStroke);
+    canvas.addEventListener('pointerleave', function () { if (!stroke) { hover = null; draw(); } });
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    document.querySelectorAll('.mode-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+            const mode = b.dataset.mode;
+            if (data.game && data.game.mode === mode && mode !== 'daily') return;
+            if (hasProgress() && !confirm('현재 진행 상황이 사라져요. 계속할까요? (Progress will be lost. Continue?)')) return;
+            data.prefs.mode = mode;
+            calDate = new Date();
+            newGame(mode, data.prefs.size);
+        });
+    });
+    document.getElementById('sizeSelect').addEventListener('change', function (e) {
+        if (hasProgress() && !confirm('현재 진행 상황이 사라져요. 계속할까요? (Progress will be lost. Continue?)')) { e.target.value = String(data.game.size); return; }
+        data.prefs.size = parseInt(e.target.value, 10);
+        newGame(data.game.mode, data.prefs.size);
+    });
+    document.getElementById('btnNew').addEventListener('click', function () {
+        if (hasProgress() && !confirm('새 퍼즐을 시작할까요? (Start a new puzzle?)')) return;
+        const m = data.game.mode === 'daily' ? 'classic' : data.game.mode;
+        newGame(m, data.prefs.size);
+    });
+    document.getElementById('btnUndo').addEventListener('click', undo);
+    document.getElementById('btnRedo').addEventListener('click', redo);
+    document.getElementById('btnPen').addEventListener('click', function () { tool = FILL; refreshUI(); });
+    document.getElementById('btnCross').addEventListener('click', function () { tool = CROSS; refreshUI(); });
+    document.getElementById('btnHint').addEventListener('click', useHint);
+    document.getElementById('btnTxt').addEventListener('click', downloadTxt);
+    document.getElementById('btnClear').addEventListener('click', clearData);
+    document.getElementById('btnNext').addEventListener('click', function () {
+        clearModal.hide();
+        const m = data.game.mode === 'daily' ? 'classic' : data.game.mode;
+        newGame(m, data.prefs.size);
+    });
+    document.getElementById('btnRetry').addEventListener('click', function () {
+        overModal.hide();
+        const g = data.game;
+        newGame(g.mode, g.size, g.seed, g.day);
+    });
+    document.getElementById('btnOverNew').addEventListener('click', function () {
+        overModal.hide();
+        const m = data.game.mode === 'daily' ? 'classic' : data.game.mode;
+        newGame(m, data.prefs.size);
+    });
+    document.getElementById('calPrev').addEventListener('click', function () { calDate = new Date(calDate.getFullYear(), calDate.getMonth() - 1, 1); renderCalendar(); });
+    document.getElementById('calNext').addEventListener('click', function () { calDate = new Date(calDate.getFullYear(), calDate.getMonth() + 1, 1); renderCalendar(); });
+    document.querySelectorAll('.setting').forEach(function (el) {
+        el.addEventListener('change', function () {
+            data.settings[el.dataset.key] = el.checked;
+            saveData(true); refreshUI(); draw();
+        });
+    });
+    document.addEventListener('keydown', function (e) {
+        if (!(e.ctrlKey || e.metaKey)) return;
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+        else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+    });
+
+    // ⏱️ 시계 (Timer)
+    setInterval(function () {
+        const g = data.game;
+        if (!g || g.done || g.over || document.hidden) return;
+        g.time++;
+        document.getElementById('infoTimer').textContent = '⏱️ ' + fmt(g.time);
+        if (g.time % 5 === 0) saveData(false);
+    }, 1000);
+
+    // 🚀 시작 (Start)
+    loadData();
+    if (data.game && data.game.grid && data.game.grid.length === data.game.size * data.game.size) {
+        startGame();
+        if (data.game.over) overModal.show();
+        statusEl.textContent = '📥 이어서 하기 (Resumed)';
+    } else {
+        newGame(data.prefs.mode, data.prefs.size);
+    }
+</script>
+</body>
+</html>
