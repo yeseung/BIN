@@ -145,9 +145,7 @@
 ![스크린샷 2026-11-09 오전 10 24 10](https://github.com/user-attachments/assets/4a9b5414-ea55-4c73-94ec-99d09bbd8d01)
 ![스크린샷 2026-11-09 오전 10 31 28](https://github.com/user-attachments/assets/2cd092cc-d451-4bb3-9990-0eaf2aefe07a)
 ![스크린샷 2026-11-18 오전 10 25 38](https://github.com/user-attachments/assets/d8ea0e4b-3624-4a3e-81f8-93c9dbeea922)
-
-
-
+![스크린샷 2026-12-12 오전 10 17 14](https://github.com/user-attachments/assets/44f94048-8a32-4bdd-a260-d9bb6a6ca3f3)
 
 
 
